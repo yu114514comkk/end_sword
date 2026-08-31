@@ -1,0 +1,25 @@
+{
+  "format_version": 2,
+  "header": {
+    "name": "结束之剑 End Sword",
+    "description": "木剑命名为“结束之剑”后：攻击秒删任何实体、死亡不掉落、/clear 后自动补回、持有者不会死亡",
+    "uuid": "756f35a9-f4d9-414d-b94c-50c6a8f77489",
+    "version": [1, 0, 0],
+    "min_engine_version": [1, 21, 0]
+  },
+  "modules": [
+    {
+      "type": "script",
+      "language": "javascript",
+      "uuid": "6b5b6c9e-0bbc-473a-a541-a9f66f470b5e",
+      "version": [1, 0, 0],
+      "entry": "scripts/main.js"
+    }
+  ],
+  "dependencies": [
+    {
+      "module_name": "@minecraft/server",
+      "version": "1.17.0"
+    }
+  ]
+}
