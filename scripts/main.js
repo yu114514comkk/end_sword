@@ -43,6 +43,20 @@ function hasEndSword(player) {
     return false;
 }
 
+// 世界里是否存在掉落的结束之剑（手动丢弃的情况）
+function droppedEndSwordExists() {
+    for (const dimId of ["overworld", "nether", "the_end"]) {
+        try {
+            const dim = world.getDimension(dimId);
+            for (const itemEntity of dim.getEntities({ type: "minecraft:item" })) {
+                const itemComp = itemEntity.getComponent("minecraft:item");
+                if (itemComp && isEndSword(itemComp.itemStack)) return true;
+            }
+        } catch {}
+    }
+    return false;
+}
+
 // 攻击任何实体 -> 直接删除
 world.afterEvents.entityHitEntity.subscribe((ev) => {
     const attacker = ev.damagingEntity;
@@ -103,7 +117,7 @@ world.afterEvents.playerSpawn.subscribe((ev) => {
         } catch {}
         const health = player.getComponent(EntityComponentTypes.Health);
         if (health) health.resetToMaxValue();
-        if (!hasEndSword(player)) {
+        if (!hasEndSword(player) && !droppedEndSwordExists()) {
             const inv = player.getComponent(EntityComponentTypes.Inventory);
             if (inv && inv.container) inv.container.addItem(makeEndSword());
         }
@@ -131,7 +145,8 @@ system.runInterval(() => {
                     }
                 }
             }
-            if (!found) inv.container.addItem(makeEndSword());
+            // 只在剑凭空消失（如 /clear）时补回；世界里有掉落的剑说明是主动丢弃，不补
+            if (!found && !droppedEndSwordExists()) inv.container.addItem(makeEndSword());
         }
 
         // 主人不可死亡：满血 + 抗性/防火
