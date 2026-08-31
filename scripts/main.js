@@ -6,6 +6,18 @@ const OWNER_TAG = "end_sword_owner";
 
 const deathPoints = new Map();
 
+// 免死亡界面：立即重生
+world.afterEvents.worldInitialize?.subscribe?.(() => {
+    try {
+        world.gameRules.doImmediateRespawn = true;
+    } catch {}
+});
+system.run(() => {
+    try {
+        world.gameRules.doImmediateRespawn = true;
+    } catch {}
+});
+
 function isEndSword(item) {
     return item !== undefined && item.typeId === SWORD_TYPE && item.nameTag === SWORD_NAME;
 }
@@ -67,6 +79,13 @@ world.afterEvents.entityDie.subscribe((ev) => {
             location: entity.location,
             dimension: entity.dimension,
         });
+        // 把重生点设到死亡地点，避免跨区块/跨维度传送卡死
+        entity.setSpawnPoint({
+            x: Math.floor(entity.location.x),
+            y: Math.ceil(entity.location.y),
+            z: Math.floor(entity.location.z),
+            dimension: entity.dimension,
+        });
     } catch {}
 });
 
@@ -76,9 +95,11 @@ world.afterEvents.playerSpawn.subscribe((ev) => {
     const point = deathPoints.get(player.id);
     if (!point || !player.hasTag(OWNER_TAG)) return;
     deathPoints.delete(player.id);
-    system.run(() => {
+    system.runTimeout(() => {
         try {
-            player.teleport(point.location, { dimension: point.dimension });
+            if (player.isValid && player.dimension.id === point.dimension.id) {
+                player.teleport(point.location, { dimension: point.dimension });
+            }
         } catch {}
         const health = player.getComponent(EntityComponentTypes.Health);
         if (health) health.resetToMaxValue();
@@ -86,7 +107,7 @@ world.afterEvents.playerSpawn.subscribe((ev) => {
             const inv = player.getComponent(EntityComponentTypes.Inventory);
             if (inv && inv.container) inv.container.addItem(makeEndSword());
         }
-    });
+    }, 5);
 });
 
 // 每 10 tick：确保剑死亡不掉落、被 /clear 后补回、主人不死
