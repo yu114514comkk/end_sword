@@ -1,12 +1,10 @@
-import { world, system, ItemStack, EquipmentSlot, EntityComponentTypes } from "@minecraft/server";
+import { world, system, ItemStack, EquipmentSlot, EntityComponentTypes, GameMode } from "@minecraft/server";
 
 const SWORD_NAME = "结束之剑";
 const SWORD_TYPE = "minecraft:wooden_sword";
 const OWNER_TAG = "end_sword_owner";
 
-const deathPoints = new Map();
-
-// 免死亡界面：立即重生
+// 免死亡界面：立即重生（对创造模式无影响，保留以防万一）
 world.afterEvents.worldInitialize?.subscribe?.(() => {
     try {
         world.gameRules.doImmediateRespawn = true;
@@ -76,7 +74,7 @@ world.afterEvents.entityHitEntity.subscribe((ev) => {
     }
 });
 
-// 受到任何伤害立刻回满血
+// 受到任何伤害立刻回满血（仅作为保险，创造模式实际不会受伤）
 world.afterEvents.entityHurt.subscribe((ev) => {
     const entity = ev.hurtEntity;
     if (entity.typeId !== "minecraft:player" || !entity.hasTag(OWNER_TAG)) return;
@@ -84,52 +82,19 @@ world.afterEvents.entityHurt.subscribe((ev) => {
     if (health) health.resetToMaxValue();
 });
 
-// /kill 等强制死亡：记录死亡点，重生后立刻传回并回满状态
-world.afterEvents.entityDie.subscribe((ev) => {
-    const entity = ev.deadEntity;
-    if (entity.typeId !== "minecraft:player" || !entity.hasTag(OWNER_TAG)) return;
-    try {
-        deathPoints.set(entity.id, {
-            location: entity.location,
-            dimension: entity.dimension,
-        });
-        // 把重生点设到死亡地点，避免跨区块/跨维度传送卡死
-        entity.setSpawnPoint({
-            x: Math.floor(entity.location.x),
-            y: Math.ceil(entity.location.y),
-            z: Math.floor(entity.location.z),
-            dimension: entity.dimension,
-        });
-    } catch {}
-});
-
-world.afterEvents.playerSpawn.subscribe((ev) => {
-    if (ev.initialSpawn) return;
-    const player = ev.player;
-    const point = deathPoints.get(player.id);
-    if (!point || !player.hasTag(OWNER_TAG)) return;
-    deathPoints.delete(player.id);
-    system.runTimeout(() => {
-        try {
-            if (player.isValid && player.dimension.id === point.dimension.id) {
-                player.teleport(point.location, { dimension: point.dimension });
-            }
-        } catch {}
-        const health = player.getComponent(EntityComponentTypes.Health);
-        if (health) health.resetToMaxValue();
-        if (!hasEndSword(player) && !droppedEndSwordExists()) {
-            const inv = player.getComponent(EntityComponentTypes.Inventory);
-            if (inv && inv.container) inv.container.addItem(makeEndSword());
-        }
-    }, 5);
-});
-
-// 每 10 tick：确保剑死亡不掉落、被 /clear 后补回、主人不死
+// 每 10 tick：确保主人为创造模式、剑不死（被 /clear 后补回）、不掉落
 system.runInterval(() => {
     for (const player of world.getPlayers()) {
         // 拿着剑就登记为主人
         if (isEndSword(getHeldItem(player))) player.addTag(OWNER_TAG);
         if (!player.hasTag(OWNER_TAG)) continue;
+
+        // 【核心改动】强制设为创造模式，避免 /kill 死亡
+        try {
+            player.setGameMode(GameMode.creative);
+        } catch (e) {
+            // 忽略错误（可能 API 不支持）
+        }
 
         // 补回被 /clear 清掉的剑，并保证 keepOnDeath
         const inv = player.getComponent(EntityComponentTypes.Inventory);
@@ -149,11 +114,7 @@ system.runInterval(() => {
             if (!found && !droppedEndSwordExists()) inv.container.addItem(makeEndSword());
         }
 
-        // 主人不可死亡：满血 + 抗性/防火
-        const health = player.getComponent(EntityComponentTypes.Health);
-        if (health && health.currentValue < health.effectiveMax) {
-            health.setCurrentValue(health.effectiveMax);
-        }
+        // 额外保护（创造模式下也保持抗性/防火，以防模式切换时瞬间受伤）
         player.addEffect("resistance", 60, { amplifier: 255, showParticles: false });
         player.addEffect("fire_resistance", 60, { amplifier: 0, showParticles: false });
     }
