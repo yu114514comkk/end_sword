@@ -1,10 +1,10 @@
-import { world, system, ItemStack, EquipmentSlot, EntityComponentTypes, GameMode } from "@minecraft/server";
+import { world, system, ItemStack, EquipmentSlot, EntityComponentTypes, GameMode, EnchantmentTypes } from "@minecraft/server";
 
 const SWORD_NAME = "结束之剑";
 const SWORD_TYPE = "minecraft:wooden_sword";
 const OWNER_TAG = "end_sword_owner";
 
-// 免死亡界面：立即重生（对创造模式无影响，保留以防万一）
+// 免死亡界面：立即重生（对创造模式无影响，保留）
 world.afterEvents.worldInitialize?.subscribe?.(() => {
     try {
         world.gameRules.doImmediateRespawn = true;
@@ -24,6 +24,13 @@ function makeEndSword() {
     const sword = new ItemStack(SWORD_TYPE, 1);
     sword.nameTag = SWORD_NAME;
     sword.keepOnDeath = true;
+    // 添加附魔以显示光泽（耐久 I）
+    try {
+        const enchant = sword.getComponent("enchantable");
+        if (enchant) {
+            enchant.addEnchantment(EnchantmentTypes.Unbreaking, 1);
+        }
+    } catch {}
     return sword;
 }
 
@@ -37,20 +44,6 @@ function hasEndSword(player) {
     if (!inv || !inv.container) return false;
     for (let i = 0; i < inv.container.size; i++) {
         if (isEndSword(inv.container.getItem(i))) return true;
-    }
-    return false;
-}
-
-// 世界里是否存在掉落的结束之剑（手动丢弃的情况）
-function droppedEndSwordExists() {
-    for (const dimId of ["overworld", "nether", "the_end"]) {
-        try {
-            const dim = world.getDimension(dimId);
-            for (const itemEntity of dim.getEntities({ type: "minecraft:item" })) {
-                const itemComp = itemEntity.getComponent("minecraft:item");
-                if (itemComp && isEndSword(itemComp.itemStack)) return true;
-            }
-        } catch {}
     }
     return false;
 }
@@ -74,7 +67,7 @@ world.afterEvents.entityHitEntity.subscribe((ev) => {
     }
 });
 
-// 受到任何伤害立刻回满血（仅作为保险，创造模式实际不会受伤）
+// 受到任何伤害立刻回满血（保险，创造模式不触发）
 world.afterEvents.entityHurt.subscribe((ev) => {
     const entity = ev.hurtEntity;
     if (entity.typeId !== "minecraft:player" || !entity.hasTag(OWNER_TAG)) return;
@@ -82,39 +75,40 @@ world.afterEvents.entityHurt.subscribe((ev) => {
     if (health) health.resetToMaxValue();
 });
 
-// 每 10 tick：确保主人为创造模式、剑不死（被 /clear 后补回）、不掉落
+// 每 10 tick：持有剑 -> 强制创造 + 保证 keepOnDeath；无剑 -> 取消主人状态并切回生存
 system.runInterval(() => {
     for (const player of world.getPlayers()) {
-        // 拿着剑就登记为主人
-        if (isEndSword(getHeldItem(player))) player.addTag(OWNER_TAG);
-        if (!player.hasTag(OWNER_TAG)) continue;
+        const hasSword = hasEndSword(player);
+        if (!hasSword) {
+            // 没有剑：移除主人标签，切回生存模式
+            if (player.hasTag(OWNER_TAG)) {
+                player.removeTag(OWNER_TAG);
+                try {
+                    player.setGameMode(GameMode.survival);
+                } catch {}
+            }
+            continue;
+        }
 
-        // 【核心改动】强制设为创造模式，避免 /kill 死亡
+        // 有剑：确保标签，强制创造模式
+        player.addTag(OWNER_TAG);
         try {
             player.setGameMode(GameMode.creative);
-        } catch (e) {
-            // 忽略错误（可能 API 不支持）
-        }
+        } catch (e) {}
 
-        // 补回被 /clear 清掉的剑，并保证 keepOnDeath
+        // 保证剑的 keepOnDeath 属性（不补剑）
         const inv = player.getComponent(EntityComponentTypes.Inventory);
         if (inv && inv.container) {
-            let found = false;
             for (let i = 0; i < inv.container.size; i++) {
                 const item = inv.container.getItem(i);
-                if (isEndSword(item)) {
-                    found = true;
-                    if (!item.keepOnDeath) {
-                        item.keepOnDeath = true;
-                        inv.container.setItem(i, item);
-                    }
+                if (isEndSword(item) && !item.keepOnDeath) {
+                    item.keepOnDeath = true;
+                    inv.container.setItem(i, item);
                 }
             }
-            // 只在剑凭空消失（如 /clear）时补回；世界里有掉落的剑说明是主动丢弃，不补
-            if (!found && !droppedEndSwordExists()) inv.container.addItem(makeEndSword());
         }
 
-        // 额外保护（创造模式下也保持抗性/防火，以防模式切换时瞬间受伤）
+        // 额外保护（抗性/防火）
         player.addEffect("resistance", 60, { amplifier: 255, showParticles: false });
         player.addEffect("fire_resistance", 60, { amplifier: 0, showParticles: false });
     }
