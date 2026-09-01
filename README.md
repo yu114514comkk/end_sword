@@ -13,7 +13,7 @@ Minecraft 基岩版行为包（Script API，稳定版 `@minecraft/server`）。
 
 ## 安装
 
-1. 从 [Releases](../../releases) 下载 `.mcpack`或`.mcaddon`
+1. 从 [Releases](../../releases) 下载 `.mcpack`
 2. 双击导入 Minecraft
 3. 在世界设置中启用该行为包
 
