@@ -6,7 +6,6 @@ Minecraft 基岩版行为包（Script API，稳定版 `@minecraft/server`）。
 
 - 攻击任何实体 → 直接删除（玩家会被 kill）
 - 死亡不掉落（自动附加 `keepOnDeath`）
-- 被 `/clear @a` 清除后自动补回
 - 剑的主人（拿过剑的玩家）：
   - 受到任何伤害瞬间回满血，并持续获得抗性 255 / 防火
 -创造
