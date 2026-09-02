@@ -24,3 +24,4 @@ Minecraft 基岩版行为包（Script API，稳定版 `@minecraft/server`）。
 ## deepseek做的像史一样
 评价：史
 ## 已转kimi
+开发中
