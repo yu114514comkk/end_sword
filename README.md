@@ -20,3 +20,7 @@ Minecraft 基岩版行为包（Script API，稳定版 `@minecraft/server`）。
 ## 兼容性
 
 `min_engine_version` 为 1.21.0，适用于 1.21+
+
+## deepseek做的像史一样
+评价：史
+## 已转kimi
